@@ -248,7 +248,7 @@ function rowButton(text, className, person, listener) {
 }
 
 function dateLabel(category) {
-  return category === "friend" ? "接觸日期" : "最近一次與會日期";
+  return category === "friend" ? "接觸日期" : "最近與會日";
 }
 
 function recordColumns(category) {
