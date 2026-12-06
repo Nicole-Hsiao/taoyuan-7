@@ -43,10 +43,10 @@
         </fieldset>
         <div class="login-details">
           <h2>登入<span id="login-district"></span></h2>
-          <label for="login-password">區域密碼</label>
+          <label id="login-password-label" for="login-password">區域密碼</label>
           <input id="login-password" name="password" type="password" autocomplete="current-password" required>
           <p id="login-notice" class="notice" role="status" hidden></p>
-          <button class="button primary" type="submit">登入區域 <span aria-hidden="true">→</span></button>
+          <button class="button primary" type="submit"><span id="login-action">登入區域</span> <span aria-hidden="true">→</span></button>
         </div>
       </form>
     </section>

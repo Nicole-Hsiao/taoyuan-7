@@ -1,9 +1,10 @@
-import { categories, districts, friendTypes, limits, minimumPasswordLength, openness, situations } from "./schema.mjs";
+import { categories, districts, friendTypes, limits, minimumPasswordLength, openness, overviewLogin, situations } from "./schema.mjs";
 
 const $ = id => document.getElementById(id);
 const state = { district: null, category: "newcomer", records: [] };
 const tabs = { ...categories, history: "History" };
 const dialogs = document.querySelectorAll("dialog");
+const loginChoices = { ...districts, [overviewLogin]: "全區" };
 const overviewColumns = { district: "區別", ...categories };
 const textOrder = new Intl.Collator("zh-TW", { numeric: true });
 const historyDate = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", dateStyle: "short" });
@@ -93,7 +94,8 @@ function showLogin(message = "", error = false) {
   notice("login-notice", message, error);
 }
 
-function showRoster({ district, records }) {
+function showWorkspace({ district, records }) {
+  const readOnly = district === overviewLogin;
   sessionVersion++;
   state.district = district;
   state.records = records;
@@ -101,10 +103,15 @@ function showRoster({ district, records }) {
   $("boot").hidden = true;
   $("login-view").hidden = true;
   $("session-controls").hidden = false;
-  $("workspace-nav").hidden = false;
-  switchView(false);
-  $("district-heading").textContent = districts[district];
-  render();
+  $("workspace-nav").hidden = readOnly;
+  $("change-password").hidden = readOnly;
+  switchView(readOnly);
+  if (readOnly) {
+    refreshOverview();
+  } else {
+    $("district-heading").textContent = districts[district];
+    render();
+  }
 }
 
 function switchView(overview) {
@@ -143,13 +150,16 @@ async function api(path, method = "GET", body) {
 
 function selectDistrict() {
   const district = $("login-form").elements.district.value;
-  $("login-district").textContent = districts[district];
+  const readOnly = district === overviewLogin;
+  $("login-district").textContent = loginChoices[district];
+  $("login-password-label").textContent = readOnly ? "全區密碼" : "區域密碼";
+  $("login-action").textContent = readOnly ? "登入全區" : "登入區域";
   $("login-password").value = "";
   notice("login-notice");
 }
 
 function createDistrictOptions() {
-  Object.entries(districts).forEach(([id, label], index) => {
+  Object.entries(loginChoices).forEach(([id, label], index) => {
     const option = node("label", undefined, "district-option");
     const input = node("input");
     input.type = "radio";
@@ -159,7 +169,8 @@ function createDistrictOptions() {
     input.defaultChecked = index === 0;
     input.addEventListener("change", selectDistrict);
     const card = node("span", undefined, "district-card");
-    card.append(node("span", undefined, "radio-mark"), node("span", label));
+    card.append(node("span", undefined, "radio-mark"),
+      node("span", id === overviewLogin ? label + "（唯讀）" : label));
     option.append(input, card);
     $("district-options").append(option);
   });
@@ -528,7 +539,7 @@ $("login-form").addEventListener("submit", async event => {
   notice("login-notice");
   setBusy(form, true);
   try {
-    showRoster(await api("/login", "POST", body));
+    showWorkspace(await api("/login", "POST", body));
   } catch (error) {
     notice("login-notice", error.message, true);
   } finally {
@@ -687,7 +698,7 @@ createChoiceOptions("friend-type-options", "friendType", friendTypes, "radio");
 createChoiceOptions("situation-options", "situation", situations);
 createChoiceOptions("openness-options", "openness", openness);
 try {
-  showRoster(await api("/records"));
+  showWorkspace(await api("/records"));
 } catch (error) {
   if (error.status === 401) showLogin();
   else showLogin(error.message, true);

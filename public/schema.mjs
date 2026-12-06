@@ -6,6 +6,8 @@ export const districts = Object.freeze({
   fuxing: "復興區",
 });
 
+export const overviewLogin = "overview";
+
 export const categories = Object.freeze({
   newcomer: "新人",
   returning: "久未聚會",

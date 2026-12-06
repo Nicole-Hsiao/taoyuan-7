@@ -1,4 +1,4 @@
-import { categories, districts, friendTypes, limits, minimumPasswordLength, openness, situations } from "../public/schema.mjs";
+import { categories, districts, friendTypes, limits, minimumPasswordLength, openness, overviewLogin, situations } from "../public/schema.mjs";
 import { newSession, passwordHash, passwordMatches, readSession, sessionCookie } from "./auth.mjs";
 
 const maxBodyBytes = 16_384;
@@ -81,14 +81,27 @@ async function limitPasswordAttempts(request, env) {
   if (!result.success) throw new RequestError(429, "密碼嘗試過於頻繁，請稍後再試。");
 }
 
+function overviewAuth(env) {
+  const auth = JSON.parse(env.OVERVIEW_AUTH || "null");
+  return auth?.version && auth.salt && auth.verifier ? auth : null;
+}
+
 async function login(request, env) {
   await limitPasswordAttempts(request, env);
   const { district, password } = await readBody(request);
-  if (typeof district !== "string" || !Object.hasOwn(districts, district) || !credentials(password)) {
-    throw new RequestError(400, "請選擇區域並輸入區域密碼。");
+  const readOnly = district === overviewLogin;
+  if ((!readOnly && (typeof district !== "string" || !Object.hasOwn(districts, district))) || !credentials(password)) {
+    throw new RequestError(400, "請選擇登入範圍並輸入密碼。");
   }
 
-  const wrongPassword = new RequestError(401, "區域密碼有誤，請再試一次。");
+  const wrongPassword = new RequestError(401, "密碼有誤，請再試一次。");
+  if (readOnly) {
+    const auth = overviewAuth(env);
+    if (!auth) throw new RequestError(503, "全區密碼尚未設定。");
+    if (!await passwordMatches(password, auth, env.PASSWORD_PEPPER)) throw wrongPassword;
+    return loginResponse(request, env, district, { auth, records: [] });
+  }
+
   const current = await load(env, district);
   if (current) {
     if (!await passwordMatches(password, current.data.auth, env.PASSWORD_PEPPER)) throw wrongPassword;
@@ -119,8 +132,15 @@ async function authorized(env, session) {
   return stored;
 }
 
+async function authorizeRead(env, session) {
+  if (session.district !== overviewLogin) return authorized(env, session);
+  const auth = overviewAuth(env);
+  if (!auth || auth.version !== session.authVersion) throw signedOut();
+  return null;
+}
+
 async function overview(env, session) {
-  const own = await authorized(env, session);
+  const own = await authorizeRead(env, session);
   const rows = await Promise.all(Object.keys(districts).map(async district => {
     const stored = district === session.district ? own : await load(env, district);
     const counts = Object.fromEntries(Object.keys(categories).map(category => [category, 0]));
@@ -133,7 +153,7 @@ async function overview(env, session) {
 }
 
 async function overviewRecords(env, session, district, category) {
-  const own = await authorized(env, session);
+  const own = await authorizeRead(env, session);
   if (!Object.hasOwn(districts, district) || !Object.hasOwn(categories, category)) {
     throw new RequestError(404, "找不到此區域或名單類別。");
   }
@@ -280,8 +300,8 @@ async function api(request, env, url) {
   const session = await readSession(request, env.SESSION_SECRET);
   if (!session) throw signedOut();
   if (path === "/api/records" && method === "GET") {
-    const { data } = await authorized(env, session);
-    return json({ district: session.district, records: data.records });
+    const own = await authorizeRead(env, session);
+    return json({ district: session.district, records: own?.data.records ?? [] });
   }
   if (path === "/api/overview" && method === "GET") return overview(env, session);
   const overviewPath = /^\/api\/overview\/([a-z0-9]+)\/([a-z]+)$/.exec(path);
@@ -289,6 +309,7 @@ async function api(request, env, url) {
     const [, district, category] = overviewPath;
     return overviewRecords(env, session, district, category);
   }
+  if (session.district === overviewLogin) throw new RequestError(403, "全區登入僅可查看名單。");
   if (path === "/api/password" && method === "POST") return changePassword(request, env, session);
   if (path === "/api/records" && method === "POST") return updateRecords(request, env, session, "create");
 

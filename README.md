@@ -24,7 +24,7 @@
 
 ### 全區唯讀
 
-任一區登入後，可在「全區」查看五區的有效名單。點「區別」「新人」「久未聚會」「福音朋友」欄名可排序，點各類筆數可查看唯讀明細。
+登入時選「全區（唯讀）」並輸入專屬的全區密碼，可直接查看五區的有效名單。使用區域密碼登入的人，也可從本區切換到「全區」。點「區別」「新人」「久未聚會」「福音朋友」欄名可排序，點各類筆數可查看唯讀明細。
 
 ### 變更區域密碼
 
@@ -48,7 +48,7 @@ GitHub 儲存程式碼，GitHub Pages 只發佈入口和前往登入頁的連結
 npm start
 ```
 
-用瀏覽器開啟 `http://127.0.0.1:8787`，終端機會列出五區的測試密碼。例如埔頂一區使用 `LocalDemo-2026-1`。本機預覽只供操作測試，關閉程式會清空測試資料與密碼。測試資料請使用虛構姓名。
+用瀏覽器開啟 `http://127.0.0.1:8787`，終端機會列出測試密碼。例如埔頂一區使用 `LocalDemo-2026-1`，全區唯讀使用 `LocalDemo-2026-overview`。本機預覽只供操作測試，關閉程式會清空測試資料與密碼。測試資料請使用虛構姓名。
 
 執行 `npm test` 可驗證登入隔離、變更密碼、同時寫入及 History 回復。
 
@@ -71,3 +71,16 @@ npm start
 3. 在 GitHub 儲存庫的 **Settings → Pages → Build and deployment** 選 **GitHub Actions**。推送到 `main`，或在 Actions 手動執行 **Publish GitHub Pages entry**。入口預設連到目前的 Worker 網址。日後若更換 Worker 網址，可用 `WORKER_URL` 覆寫。 [GitHub Pages 部署文件](https://docs.github.com/en/get-started/start-your-journey/deploying-your-website-automatically)
 
 4. 從 GitHub Pages 入口進入 Worker 登入頁。先用虛構名單確認新增、修改、移除與回復，再交給各區使用。
+
+### 設定全區唯讀密碼
+
+使用原本部署時的 `.worker-secrets.json` 產生全區密碼雜湊，並單獨更新 Cloudflare Secret。每次更新後，全區唯讀的使用者需以新密碼登入。
+
+```bash
+(
+  umask 077
+  read -r -s -p '全區密碼 ' overview_password
+  printf '\n'
+  printf '%s' "$overview_password" | node scripts/setup-secrets.mjs --overview-password-stdin > .worker-overview-secret.json
+) && npx wrangler deploy --secrets-file .worker-overview-secret.json
+```

@@ -1,6 +1,7 @@
 .dev.vars*
 .env*
 .worker-secrets.json
+.worker-overview-secret.json
 .wrangler/
 node_modules/
 _site/

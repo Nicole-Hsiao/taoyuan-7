@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import worker from "../worker/index.mjs";
-import { demoPasswords, localBindings } from "./local.mjs";
+import { overviewLogin } from "../public/schema.mjs";
+import { demoOverviewPassword, demoPasswords, localBindings } from "./local.mjs";
 
 const origin = "https://roster.example";
 
@@ -13,9 +14,9 @@ function send(env, path, { method = "GET", cookie = "", body, from = origin, ip 
   }), env);
 }
 
-async function logIn(env, district) {
+async function logIn(env, district, password = demoPasswords[district]) {
   const response = await send(env, "/login", {
-    method: "POST", body: { district, password: demoPasswords[district] },
+    method: "POST", body: { district, password },
   });
   assert.equal(response.status, 200);
   const header = response.headers.get("Set-Cookie");
@@ -64,6 +65,53 @@ test("district credentials, secure session, and password rotation preserve distr
   const data = await newLogin.json();
   assert.equal(data.records[0].name, "測試新人");
   assert.deepEqual(Object.keys(data).sort(), ["district", "records"]);
+});
+
+test("overview-only credentials can view all districts and cannot use any management action", async () => {
+  const env = await localBindings();
+  const owner = await logIn(env, "puding1");
+  const active = { id: crypto.randomUUID(), category: "newcomer", name: "有效名單" };
+  const history = { id: crypto.randomUUID(), category: "newcomer", name: "移除名單" };
+  for (const body of [active, history]) {
+    assert.equal((await send(env, "/records", { method: "POST", cookie: owner, body })).status, 201);
+  }
+  const districtRecords = async () => (await (await send(env, "/records", { cookie: owner })).json()).records;
+  const historyPath = "/records/" + history.id;
+  const initialHistory = (await districtRecords()).find(record => record.id === history.id);
+  const remove = await send(env, historyPath, { method: "DELETE", cookie: owner, body: { revision: initialHistory.revision } });
+  assert.equal(remove.status, 200);
+  const before = await districtRecords();
+
+  assert.equal((await send(env, "/login", {
+    method: "POST", body: { district: overviewLogin, password: demoPasswords.puding1 },
+  })).status, 401);
+  assert.equal((await send(env, "/login", {
+    method: "POST", body: { district: "puding1", password: demoOverviewPassword },
+  })).status, 401);
+  const viewer = await logIn(env, overviewLogin, demoOverviewPassword);
+  assert.deepEqual(await (await send(env, "/records?district=puding1", { cookie: viewer })).json(),
+    { district: overviewLogin, records: [] });
+  const overview = await send(env, "/overview", { cookie: viewer });
+  assert.equal(overview.status, 200);
+  const summary = (await overview.json()).districts;
+  assert.equal(summary.length, 5);
+  assert.equal(summary.find(({ district }) => district === "puding1").counts.newcomer, 1);
+  const details = await send(env, "/overview/puding1/newcomer", { cookie: viewer });
+  assert.deepEqual((await details.json()).records.map(({ name }) => name), [active.name]);
+
+  const editPath = "/records/" + active.id;
+  for (const [method, path] of [
+    ["POST", "/records"], ["PUT", editPath], ["DELETE", editPath],
+    ["POST", historyPath + "/restore"], ["DELETE", historyPath + "/permanent"], ["POST", "/password"],
+  ]) {
+    assert.equal((await send(env, path, { method, cookie: viewer, body: {} })).status, 403);
+  }
+  assert.deepEqual(await districtRecords(), before);
+
+  const auth = JSON.parse(env.OVERVIEW_AUTH);
+  env.OVERVIEW_AUTH = JSON.stringify({ ...auth, version: crypto.randomUUID() });
+  assert.equal((await send(env, "/overview", { cookie: viewer })).status, 401);
+  assert.equal((await send(env, "/records", { cookie: owner })).status, 200);
 });
 
 test("concurrent updates, stale edits, and the full History lifecycle", async () => {

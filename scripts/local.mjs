@@ -9,19 +9,24 @@ import worker from "../worker/index.mjs";
 export const demoPasswords = Object.fromEntries(
   Object.keys(districts).map((district, index) => [district, "LocalDemo-2026-" + (index + 1)]),
 );
+export const demoOverviewPassword = "LocalDemo-2026-overview";
 
 export async function localBindings() {
   const objects = new Map();
   const attempts = new Map();
   const pepper = randomSecret();
-  const initial = await Promise.all(Object.entries(demoPasswords).map(async ([district, password]) =>
-    [district, await passwordHash(password, pepper)],
-  ));
+  const [initial, overview] = await Promise.all([
+    Promise.all(Object.entries(demoPasswords).map(async ([district, password]) =>
+      [district, await passwordHash(password, pepper)],
+    )),
+    passwordHash(demoOverviewPassword, pepper),
+  ]);
 
   return {
     PASSWORD_PEPPER: pepper,
     SESSION_SECRET: randomSecret(),
     INITIAL_PASSWORDS: JSON.stringify(Object.fromEntries(initial)),
+    OVERVIEW_AUTH: JSON.stringify({ ...overview, version: crypto.randomUUID() }),
     ROSTERS: {
       async get(key) {
         const file = objects.get(key);
@@ -100,6 +105,7 @@ export function serveLocalPreview(env) {
     console.log("本機預覽 " + origin);
     console.log("此預覽只供測試，伺服器關閉後，測試名單與密碼會重置。");
     for (const [district, password] of Object.entries(demoPasswords)) console.log(districts[district], password);
+    console.log("全區（唯讀）", demoOverviewPassword);
   });
 }
 
