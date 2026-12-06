@@ -1,0 +1,19 @@
+name = "taoyuan-7"
+main = "worker/index.mjs"
+compatibility_date = "2026-12-06"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/", "/index", "/index.html", "/api", "/api/*"]
+
+[[r2_buckets]]
+binding = "ROSTERS"
+bucket_name = "taoyuan-7"
+
+[[ratelimits]]
+name = "PASSWORD_LIMIT"
+namespace_id = "61015"
+simple = { limit = 8, period = 60 }

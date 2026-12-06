@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>桃園市七會所</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-content">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span>桃園市七會所</span>
+      </div>
+      <div id="session-controls" class="session-controls" hidden>
+        <button id="change-password" type="button" class="button quiet">變更密碼</button>
+        <button id="logout" type="button" class="button outline">登出</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell main-content">
+    <p id="boot" class="notice" role="status">正在載入…</p>
+    <nav id="workspace-nav" class="workspace-nav" aria-label="名單頁面" hidden>
+      <button id="show-roster" type="button" class="button view-button" aria-pressed="true">本區名單</button>
+      <button id="show-overview" type="button" class="button view-button" aria-pressed="false">全區</button>
+    </nav>
+
+    <section id="login-view" hidden>
+      <div class="hero login-hero">
+        <div>
+          <h1>區域名單管理</h1>
+          <p>登入所屬區域，維護新人、久未聚會與福音朋友的名單。</p>
+        </div>
+      </div>
+      <form id="login-form" class="login-panel">
+        <fieldset class="district-fieldset">
+          <legend>選擇區域</legend>
+          <div id="district-options" class="district-options"></div>
+        </fieldset>
+        <div class="login-details">
+          <h2>登入<span id="login-district"></span></h2>
+          <label for="login-password">區域密碼</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+          <p id="login-notice" class="notice" role="status" hidden></p>
+          <button class="button primary" type="submit">登入區域 <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+    </section>
+
+    <section id="roster-view" hidden>
+      <div class="hero roster-hero">
+        <div>
+          <h1 id="district-heading"></h1>
+          <p id="district-summary"></p>
+        </div>
+        <button id="add" type="button" class="button hero-button"><span aria-hidden="true">＋</span> 新增名單</button>
+      </div>
+      <p id="roster-notice" class="notice" role="status" hidden></p>
+      <div class="roster-panel">
+        <div class="panel-tools">
+          <nav id="category-nav" aria-label="名單類別"></nav>
+          <button id="refresh" type="button" class="button quiet">重新整理</button>
+        </div>
+        <div id="records"></div>
+      </div>
+    </section>
+
+    <section id="overview-view" hidden>
+      <div class="hero roster-hero">
+        <div>
+          <h1>全區</h1>
+          <p>點選欄名排序，點選筆數查看唯讀名單。</p>
+        </div>
+        <button id="overview-refresh" type="button" class="button hero-button">重新整理</button>
+      </div>
+      <p id="overview-notice" class="notice" role="status" hidden></p>
+      <div id="overview-panel" class="roster-panel" hidden>
+        <table class="overview-table" aria-label="全區有效名單筆數">
+          <thead><tr id="overview-columns"></tr></thead>
+          <tbody id="overview-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="overview-dialog" class="overview-dialog" aria-labelledby="overview-title">
+    <div class="dialog-head">
+      <h2 id="overview-title"></h2>
+      <button type="button" class="button icon-button" data-close aria-label="關閉">×</button>
+    </div>
+    <p id="overview-detail-notice" class="notice" role="status" hidden></p>
+    <div id="overview-detail"></div>
+  </dialog>
+
+  <dialog id="record-dialog" aria-labelledby="record-title">
+    <form id="record-form">
+      <div class="dialog-head">
+        <h2 id="record-title"></h2>
+        <button type="button" class="button icon-button" data-close aria-label="關閉">×</button>
+      </div>
+      <div class="form-body">
+        <div class="input-grid">
+          <div><label for="record-name">姓名 <span class="required">必填</span></label><input id="record-name" name="name" required></div>
+          <div><label id="date-label" for="record-date">日期</label><input id="record-date" name="date" type="date"></div>
+        </div>
+        <div><label for="record-contact">接觸者</label><input id="record-contact" name="contact"></div>
+        <div id="friend-fields">
+          <fieldset>
+            <legend>類別</legend>
+            <div id="friend-type-options" class="check-options"></div>
+            <button id="clear-friend-type" type="button" class="button quiet">清除類別</button>
+          </fieldset>
+          <fieldset><legend>情形（可複選）</legend><div id="situation-options" class="check-options"></div></fieldset>
+          <fieldset><legend>敞開程度（可複選）</legend><div id="openness-options" class="check-options"></div></fieldset>
+        </div>
+        <div><label for="record-notes">備註</label><textarea id="record-notes" name="notes" rows="3"></textarea></div>
+        <p id="record-notice" class="notice" role="status" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="button outline" data-close>取消</button>
+        <button type="submit" class="button primary">儲存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <form id="confirm-form">
+      <div class="dialog-head">
+        <h2 id="confirm-title"></h2>
+        <button type="button" class="button icon-button" data-close aria-label="關閉">×</button>
+      </div>
+      <div class="form-body">
+        <p id="confirm-description"></p>
+        <p id="confirm-notice" class="notice" role="status" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="button outline" data-close>取消</button>
+        <button id="confirm-action" type="submit" class="button primary"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="password-dialog" aria-labelledby="password-title">
+    <form id="password-form">
+      <div class="dialog-head">
+        <h2 id="password-title">變更區域密碼</h2>
+        <button type="button" class="button icon-button" data-close aria-label="關閉">×</button>
+      </div>
+      <div class="form-body">
+        <div><label for="current-password">目前密碼</label><input id="current-password" name="currentPassword" type="password" autocomplete="current-password" required></div>
+        <div><label for="new-password">新密碼</label><input id="new-password" name="newPassword" type="password" autocomplete="new-password" aria-describedby="password-hint" required></div>
+        <div><label for="repeat-password">再次輸入新密碼</label><input id="repeat-password" name="repeatPassword" type="password" autocomplete="new-password" required></div>
+        <p id="password-hint" class="hint"></p>
+        <p id="password-notice" class="notice" role="status" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="button outline" data-close>取消</button>
+        <button type="submit" class="button primary">更新密碼</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

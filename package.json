@@ -1,0 +1,11 @@
+{
+  "name": "church-district-roster",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node scripts/local.mjs",
+    "test": "node --test scripts/roster.test.mjs",
+    "setup:secrets": "node scripts/setup-secrets.mjs"
+  }
+}

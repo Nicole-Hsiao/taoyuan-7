@@ -1,0 +1,180 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import worker from "../worker/index.mjs";
+import { demoPasswords, localBindings } from "./local.mjs";
+
+const origin = "https://roster.example";
+
+function send(env, path, { method = "GET", cookie = "", body, from = origin, ip = "192.0.2.1" } = {}) {
+  const headers = { Cookie: cookie, Origin: from, "CF-Connecting-IP": ip };
+  if (body) headers["Content-Type"] = "application/json";
+  return worker.fetch(new Request(origin + "/api" + path, {
+    method, headers, body: body && JSON.stringify(body),
+  }), env);
+}
+
+async function logIn(env, district) {
+  const response = await send(env, "/login", {
+    method: "POST", body: { district, password: demoPasswords[district] },
+  });
+  assert.equal(response.status, 200);
+  const header = response.headers.get("Set-Cookie");
+  assert.match(header, /^__Host-roster_session=.+; Path=\/; HttpOnly; SameSite=Strict; Max-Age=28800; Secure$/);
+  return header.split(";")[0];
+}
+
+test("district credentials, secure session, and password rotation preserve district isolation", async () => {
+  const env = await localBindings();
+  const other = await logIn(env, "fuxing");
+  const cookie = await logIn(env, "puding1");
+  const second = await logIn(env, "puding1");
+  assert.equal((await send(env, "/records")).status, 401);
+  assert.equal((await send(env, "/records", { cookie: cookie + "tampered" })).status, 401);
+  const record = { id: crypto.randomUUID(), category: "newcomer", name: "測試新人" };
+  assert.equal((await send(env, "/records", { method: "POST", cookie, from: "https://other.example", body: record })).status, 403);
+  assert.equal((await send(env, "/records", { method: "POST", cookie, body: record })).status, 201);
+  assert.deepEqual(await (await send(env, "/records?district=puding1", { cookie: other })).json(), {
+    district: "fuxing", records: [],
+  });
+
+  const wrongDistrict = await send(env, "/login", {
+    method: "POST", body: { district: "puding2", password: demoPasswords.puding1 },
+  });
+  assert.equal(wrongDistrict.status, 401);
+
+  const newPassword = "LocalTest-new-password-42";
+  const change = await send(env, "/password", {
+    method: "POST", cookie, body: { currentPassword: demoPasswords.puding1, newPassword },
+  });
+  assert.equal(change.status, 200);
+  assert.match(change.headers.get("Set-Cookie"), /Max-Age=0; Secure$/);
+  assert.equal((await send(env, "/records", { cookie })).status, 401);
+  assert.equal((await send(env, "/records", { cookie: second })).status, 401);
+  assert.equal((await send(env, "/overview", { cookie: second })).status, 401);
+  assert.equal((await send(env, "/overview/fuxing/newcomer", { cookie: second })).status, 401);
+  assert.equal((await send(env, "/records", { cookie: other })).status, 200);
+  const oldLogin = await send(env, "/login", {
+    method: "POST", body: { district: "puding1", password: demoPasswords.puding1 },
+  });
+  assert.equal(oldLogin.status, 401);
+  const newLogin = await send(env, "/login", {
+    method: "POST", body: { district: "puding1", password: newPassword },
+  });
+  assert.equal(newLogin.status, 200);
+  const data = await newLogin.json();
+  assert.equal(data.records[0].name, "測試新人");
+  assert.deepEqual(Object.keys(data).sort(), ["district", "records"]);
+});
+
+test("concurrent updates, stale edits, and the full History lifecycle", async () => {
+  const env = await localBindings();
+  const cookie = await logIn(env, "yuanshulin");
+  const friend = {
+    id: crypto.randomUUID(), category: "friend", name: "測試朋友", date: "2026-12-06",
+    contact: "測試接觸者", notes: "第一次接觸", friendType: "得救一半的家",
+    situation: ["大專", "家有兒童"], openness: ["呼求主名", "願意讀聖經"],
+  };
+  const returning = { id: crypto.randomUUID(), category: "returning", name: "測試久未聚會" };
+  const created = await Promise.all([friend, returning].map(body => send(env, "/records", { method: "POST", cookie, body })));
+  assert.deepEqual(created.map(response => response.status), [201, 201]);
+  assert.equal((await send(env, "/records", { method: "POST", cookie, body: friend })).status, 201);
+  const invalid = await send(env, "/records", {
+    method: "POST", cookie, body: { ...friend, date: "2026-02-30" },
+  });
+  assert.equal(invalid.status, 400);
+  const unknownType = await send(env, "/records", {
+    method: "POST", cookie, body: { ...friend, friendType: "未提供的選項" },
+  });
+  assert.equal(unknownType.status, 400);
+  const fetched = await send(env, "/records", { cookie });
+  assert.equal(fetched.headers.get("Cache-Control"), "no-store");
+  const { records } = await fetched.json();
+  assert.equal(records.length, 2);
+  const { revision } = records.find(record => record.id === friend.id);
+  const path = "/records/" + friend.id;
+  const { friendType, ...olderForm } = friend;
+  const edited = await send(env, path, { method: "PUT", cookie, body: { ...olderForm, notes: "第二次接觸", revision } });
+  assert.equal(edited.status, 200);
+  const current = (await edited.json()).records.find(record => record.id === friend.id);
+  assert.equal((await send(env, path, { method: "DELETE", cookie, body: { revision } })).status, 409);
+  const deleted = await send(env, path, { method: "DELETE", cookie, body: { revision: current.revision } });
+  assert.equal(deleted.status, 200);
+  const archived = (await deleted.json()).records.find(record => record.id === friend.id);
+  assert.ok(archived.deletedAt);
+  const restored = await send(env, path + "/restore", { method: "POST", cookie, body: { revision: archived.revision } });
+  assert.equal(restored.status, 200);
+  const active = (await restored.json()).records.find(record => record.id === friend.id);
+  assert.equal(active.deletedAt, null);
+  assert.equal(active.category, "friend");
+  assert.equal(active.notes, "第二次接觸");
+  assert.equal(active.friendType, friendType);
+  assert.deepEqual(active.situation, friend.situation);
+  assert.deepEqual(active.openness, friend.openness);
+});
+
+test("all-district overview exposes active counts and details without granting write access", async () => {
+  const env = await localBindings();
+  const owner = await logIn(env, "zhenzhong");
+  const viewer = await logIn(env, "puding1");
+  const detailPath = "/overview/zhenzhong/friend";
+  assert.equal((await send(env, "/overview")).status, 401);
+  assert.equal((await send(env, detailPath)).status, 401);
+
+  const active = {
+    id: crypto.randomUUID(), category: "friend", date: "2026-12-06", name: "測試跨區",
+    contact: "測試接觸者", notes: "測試備註", friendType: "外出福音", situation: ["大專"], openness: ["可再接觸"],
+  };
+  const deleted = { id: crypto.randomUUID(), category: "friend", name: "測試已刪除" };
+  for (const body of [
+    active, deleted,
+    { id: crypto.randomUUID(), category: "newcomer", name: "測試新人" },
+    { id: crypto.randomUUID(), category: "returning", name: "測試久未聚會" },
+  ]) {
+    assert.equal((await send(env, "/records", { method: "POST", cookie: owner, body })).status, 201);
+  }
+  const { records } = await (await send(env, "/records", { cookie: owner })).json();
+  const revision = records.find(record => record.id === deleted.id).revision;
+  assert.equal((await send(env, "/records/" + deleted.id, {
+    method: "DELETE", cookie: owner, body: { revision },
+  })).status, 200);
+
+  const summary = await send(env, "/overview", { cookie: viewer });
+  assert.equal(summary.status, 200);
+  assert.equal(summary.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual((await summary.json()).districts, [
+    { district: "puding1", counts: { newcomer: 0, returning: 0, friend: 0 } },
+    { district: "puding2", counts: { newcomer: 0, returning: 0, friend: 0 } },
+    { district: "zhenzhong", counts: { newcomer: 1, returning: 1, friend: 1 } },
+    { district: "yuanshulin", counts: { newcomer: 0, returning: 0, friend: 0 } },
+    { district: "fuxing", counts: { newcomer: 0, returning: 0, friend: 0 } },
+  ]);
+  const detail = await send(env, detailPath, { cookie: viewer });
+  assert.equal(detail.status, 200);
+  assert.equal(detail.headers.get("Cache-Control"), "no-store");
+  const { id, category, ...visible } = active;
+  assert.deepEqual(await detail.json(), { records: [visible] });
+  assert.deepEqual(await (await send(env, "/overview/fuxing/newcomer", { cookie: viewer })).json(), { records: [] });
+  assert.equal((await send(env, "/overview/zhenzhong/history", { cookie: viewer })).status, 404);
+  assert.equal((await send(env, detailPath, { method: "POST", cookie: viewer, body: active })).status, 404);
+  assert.equal((await send(env, "/records/" + id + "?district=zhenzhong", {
+    method: "PUT", cookie: viewer, body: { ...active, revision: records.find(record => record.id === id).revision },
+  })).status, 404);
+});
+
+test("Cloudflare password rate limit is checked before verification", async () => {
+  const env = await localBindings();
+  env.PASSWORD_LIMIT = { limit: async () => ({ success: false }) };
+  const response = await send(env, "/login", { method: "POST", body: { district: "zhenzhong", password: demoPasswords.zhenzhong } });
+  assert.equal(response.status, 429);
+});
+
+test("public HTTP login navigation is redirected to HTTPS", async () => {
+  const env = await localBindings();
+  const page = await worker.fetch(new Request("http://roster.example/"), env);
+  assert.equal(page.status, 308);
+  assert.equal(page.headers.get("Location"), origin + "/");
+  const insecureLogin = await worker.fetch(new Request("http://roster.example/api/login", { method: "POST" }), env);
+  assert.equal(insecureLogin.status, 403);
+  const localPage = await worker.fetch(new Request("http://127.0.0.1:8787/"), env);
+  assert.equal(localPage.status, 200);
+});
