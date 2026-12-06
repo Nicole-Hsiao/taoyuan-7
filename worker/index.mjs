@@ -234,13 +234,20 @@ function applyChange(records, action, body, id) {
 
   if (!existing) throw new RequestError(404, "找不到這筆名單。");
   if (existing.revision !== body.revision) throw new RequestError(409, "這筆名單已更新，請查看最新內容再操作。");
-  if (Boolean(existing.deletedAt) !== (action === "restore")) {
+  const fromHistory = action === "restore" || action === "purge";
+  if (Boolean(existing.deletedAt) !== fromHistory) {
     throw new RequestError(409, "這筆名單的狀態已變更，請重新整理。");
   }
+  if (action === "purge") return records.filter(record => record.id !== id);
 
   const values = action === "edit" ? fields(body, existing.category, existing.friendType) : {};
-  const deletedAt = action === "delete" ? new Date().toISOString() : null;
-  const updated = { ...existing, ...values, deletedAt, revision: crypto.randomUUID() };
+  const updated = { ...existing, ...values, deletedAt: null, revision: crypto.randomUUID() };
+  if (action === "remove") {
+    updated.deletedAt = new Date().toISOString();
+    updated.removalReason = field(body.removalReason, limits.notes);
+  } else if (action === "restore") {
+    delete updated.removalReason;
+  }
   return records.map(record => record.id === id ? updated : record);
 }
 
@@ -285,12 +292,13 @@ async function api(request, env, url) {
   if (path === "/api/password" && method === "POST") return changePassword(request, env, session);
   if (path === "/api/records" && method === "POST") return updateRecords(request, env, session, "create");
 
-  const recordPath = /^\/api\/records\/([a-f0-9-]+)(\/restore)?$/.exec(path);
+  const recordPath = /^\/api\/records\/([a-f0-9-]+)(?:\/(restore|permanent))?$/.exec(path);
   if (recordPath) {
-    const [, id, restore] = recordPath;
-    if (method === "POST" && restore) return updateRecords(request, env, session, "restore", id);
-    if (method === "PUT" && !restore) return updateRecords(request, env, session, "edit", id);
-    if (method === "DELETE" && !restore) return updateRecords(request, env, session, "delete", id);
+    const [, id, operation] = recordPath;
+    if (method === "POST" && operation === "restore") return updateRecords(request, env, session, "restore", id);
+    if (method === "DELETE" && operation === "permanent") return updateRecords(request, env, session, "purge", id);
+    if (method === "PUT" && !operation) return updateRecords(request, env, session, "edit", id);
+    if (method === "DELETE" && !operation) return updateRecords(request, env, session, "remove", id);
   }
   throw new RequestError(404, "找不到此功能。");
 }

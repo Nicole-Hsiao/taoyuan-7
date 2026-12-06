@@ -6,7 +6,7 @@
 
 ### 本區名單
 
-選擇區別並用區域密碼登入後，可以新增、修改或刪除本區名單。點選欄名可切換升冪與降冪，各頁籤在使用期間各自保留排序設定。
+選擇區別並用區域密碼登入後，可以新增、修改或移除本區名單。點選欄名可切換升冪與降冪，各頁籤在使用期間各自保留排序設定。
 
 | 頁籤 | 欄位 |
 | --- | --- |
@@ -20,7 +20,7 @@
 - **情形**可複選青職、大專、青少年、青壯、年長、家有兒童、親友是聖徒。
 - **敞開程度**可複選呼求主名、願意讀聖經、可再接觸。
 
-刪除的記錄移到本區 **History**，可查看原類別與刪除日期，按下「回復」會回到原頁籤。
+移除時可填寫「移除說明」。記錄會移到本區 **History**，可查看原類別、移除日期與說明。按下「回復」會回到原頁籤，按下「永久移除」並再次確認，會從名單資料清除該筆記錄與說明。
 
 ### 全區唯讀
 
@@ -70,4 +70,4 @@ npm start
 
 3. 在 GitHub 儲存庫的 **Settings → Pages → Build and deployment** 選 **GitHub Actions**。推送到 `main`，或在 Actions 手動執行 **Publish GitHub Pages entry**。入口預設連到目前的 Worker 網址。日後若更換 Worker 網址，可用 `WORKER_URL` 覆寫。 [GitHub Pages 部署文件](https://docs.github.com/en/get-started/start-your-journey/deploying-your-website-automatically)
 
-4. 從 GitHub Pages 入口進入 Worker 登入頁。先用虛構名單確認新增、修改、刪除與回復，再交給各區使用。
+4. 從 GitHub Pages 入口進入 Worker 登入頁。先用虛構名單確認新增、修改、移除與回復，再交給各區使用。

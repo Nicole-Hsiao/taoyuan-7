@@ -8,6 +8,23 @@ const overviewColumns = { district: "區別", ...categories };
 const textOrder = new Intl.Collator("zh-TW", { numeric: true });
 const historyDate = new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", dateStyle: "short" });
 const rosterSorts = new Map();
+const confirmationActions = {
+  remove: {
+    title: "移除名單", label: "確認移除", method: "DELETE", suffix: "",
+    description: record => `「${record.name}」會移到 History，可在 History 回復。`,
+    success: () => "已移至 History。",
+  },
+  restore: {
+    title: "回復名單", label: "回復名單", method: "POST", suffix: "/restore",
+    description: record => `「${record.name}」將回到「${categories[record.category]}」。`,
+    success: record => `已回復至「${categories[record.category]}」。`,
+  },
+  purge: {
+    title: "永久移除", label: "確認永久移除", method: "DELETE", suffix: "/permanent",
+    description: record => `「${record.name}」及其移除說明將從 History 永久清除。`,
+    success: () => "已永久移除。",
+  },
+};
 let overviewRows = [];
 let overviewSort = { column: "district", direction: 1 };
 let overviewVersion = 0;
@@ -36,6 +53,7 @@ function clearDialogs() {
     if (dialog.open) dialog.close();
   }
   $("record-form").reset();
+  $("confirm-form").reset();
   $("password-form").reset();
   draft = null;
   confirmation = null;
@@ -231,7 +249,7 @@ function recordColumns(category) {
     columns.push(["friendType", history ? "福音朋友類別" : "類別"], ["situation", "情形"], ["openness", "敞開程度"]);
   }
   columns.push(["contact", "接觸者"], ["notes", "備註"]);
-  if (history) columns.push(["deletedAt", "刪除日期"]);
+  if (history) columns.push(["deletedAt", "移除日期"], ["removalReason", "移除說明"]);
   return columns;
 }
 
@@ -241,18 +259,21 @@ function renderRow(record, columns, history, readOnly) {
     let value = record[column];
     if (column === "category") value = categories[value];
     if (column === "deletedAt") value = historyDate.format(new Date(value));
-    const className = column === "name" ? "person" : column === "notes" ? "notes-cell" : undefined;
+    const className = column === "name" ? "person" : ["notes", "removalReason"].includes(column) ? "notes-cell" : undefined;
     detailCell(row, label, value, className);
   }
   if (readOnly) return row;
   const actions = detailCell(row, "操作", "", "row-actions");
   const controls = node("div", undefined, "row-controls");
   if (history) {
-    controls.append(rowButton("回復", "outline", record.name, () => openConfirmation(record, true)));
+    controls.append(
+      rowButton("回復", "outline", record.name, () => openConfirmation(record, "restore")),
+      rowButton("永久移除", "danger-text", record.name, () => openConfirmation(record, "purge")),
+    );
   } else {
     controls.append(
       rowButton("修改", "outline", record.name, () => openRecord(record)),
-      rowButton("刪除", "danger-text", record.name, () => openConfirmation(record, false)),
+      rowButton("移除", "quiet", record.name, () => openConfirmation(record, "remove")),
     );
   }
   actions.replaceChildren(controls);
@@ -351,7 +372,7 @@ function render() {
 
   const empty = node("div", undefined, "empty");
   const history = state.category === "history";
-  empty.append(node("span", "—", "empty-mark"), node("h2", history ? "目前沒有刪除的名單" : "目前沒有" + tabs[state.category] + "名單"));
+  empty.append(node("span", "—", "empty-mark"), node("h2", history ? "目前沒有已移除的名單" : "目前沒有" + tabs[state.category] + "名單"));
   if (!history) {
     const create = node("button", "新增第一筆", "button outline");
     create.type = "button";
@@ -465,15 +486,18 @@ function openRecord(record) {
   $("record-name").focus();
 }
 
-function openConfirmation(record, restoring) {
-  confirmation = { record, restoring };
-  $("confirm-title").textContent = restoring ? "回復名單" : "移至 History";
-  $("confirm-description").textContent = restoring
-    ? `「${record.name}」將回到「${categories[record.category]}」。`
-    : `「${record.name}」會移到 History，你可以在裡面回復這筆名單。`;
-  $("confirm-action").textContent = restoring ? "回復名單" : "確認刪除";
+function openConfirmation(record, action) {
+  confirmation = { record, action };
+  const details = confirmationActions[action];
+  $("confirm-form").reset();
+  $("confirm-title").textContent = details.title;
+  $("confirm-description").textContent = details.description(record);
+  $("removal-reason-field").hidden = action !== "remove";
+  $("confirm-action").textContent = details.label;
+  $("confirm-action").classList.toggle("danger-button", action === "purge");
   notice("confirm-notice");
   $("confirm-dialog").showModal();
+  if (action === "remove") $("removal-reason").focus();
 }
 
 async function refreshRoster() {
@@ -594,18 +618,21 @@ $("record-form").addEventListener("submit", async event => {
 $("confirm-form").addEventListener("submit", async event => {
   event.preventDefault();
   const form = event.currentTarget;
-  const { record, restoring } = confirmation;
-  const path = "/records/" + record.id + (restoring ? "/restore" : "");
+  const { record, action } = confirmation;
+  const { method, suffix, success } = confirmationActions[action];
+  const path = "/records/" + record.id + suffix;
+  const body = { revision: record.revision };
+  if (action === "remove") body.removalReason = $("removal-reason").value;
   notice("confirm-notice");
   setBusy(form, true);
   mutationVersion++;
   try {
-    const result = await api(path, restoring ? "POST" : "DELETE", { revision: record.revision });
+    const result = await api(path, method, body);
     if (!state.district) return;
     state.records = result.records;
     $("confirm-dialog").close();
     render();
-    notice("roster-notice", restoring ? `已回復至「${categories[record.category]}」。` : "已移至 History。");
+    notice("roster-notice", success(record));
   } catch (error) {
     await mutationError(error, "confirm-notice");
   } finally {
@@ -649,6 +676,7 @@ for (const dialog of dialogs) {
   });
 }
 for (const key of ["name", "contact", "notes"]) $("record-" + key).maxLength = limits[key];
+$("removal-reason").maxLength = limits.notes;
 for (const id of ["login-password", "current-password", "new-password", "repeat-password"]) $(id).maxLength = limits.password;
 for (const id of ["new-password", "repeat-password"]) $(id).minLength = minimumPasswordLength;
 $("password-hint").textContent = `新密碼至少 ${minimumPasswordLength} 字元。變更後，本區已登入的裝置需重新登入。`;

@@ -96,20 +96,39 @@ test("concurrent updates, stale edits, and the full History lifecycle", async ()
   const edited = await send(env, path, { method: "PUT", cookie, body: { ...olderForm, notes: "第二次接觸", revision } });
   assert.equal(edited.status, 200);
   const current = (await edited.json()).records.find(record => record.id === friend.id);
+  const permanent = path + "/permanent";
+  assert.equal((await send(env, permanent, { method: "DELETE", cookie, body: { revision: current.revision } })).status, 409);
   assert.equal((await send(env, path, { method: "DELETE", cookie, body: { revision } })).status, 409);
-  const deleted = await send(env, path, { method: "DELETE", cookie, body: { revision: current.revision } });
-  assert.equal(deleted.status, 200);
-  const archived = (await deleted.json()).records.find(record => record.id === friend.id);
+  const removed = await send(env, path, {
+    method: "DELETE", cookie, body: { revision: current.revision, removalReason: "  轉交追蹤\n請先暫停聯繫  " },
+  });
+  assert.equal(removed.status, 200);
+  const archived = (await removed.json()).records.find(record => record.id === friend.id);
   assert.ok(archived.deletedAt);
+  assert.equal(archived.removalReason, "轉交追蹤\n請先暫停聯繫");
   const restored = await send(env, path + "/restore", { method: "POST", cookie, body: { revision: archived.revision } });
   assert.equal(restored.status, 200);
   const active = (await restored.json()).records.find(record => record.id === friend.id);
   assert.equal(active.deletedAt, null);
+  assert.equal(active.removalReason, undefined);
   assert.equal(active.category, "friend");
   assert.equal(active.notes, "第二次接觸");
   assert.equal(active.friendType, friendType);
   assert.deepEqual(active.situation, friend.situation);
   assert.deepEqual(active.openness, friend.openness);
+
+  const archivedAgain = await send(env, path, { method: "DELETE", cookie, body: { revision: active.revision } });
+  assert.equal(archivedAgain.status, 200);
+  const onHistory = (await archivedAgain.json()).records.find(record => record.id === friend.id);
+  assert.equal(onHistory.removalReason, "");
+  assert.equal((await send(env, permanent, { method: "DELETE", cookie, body: { revision: archived.revision } })).status, 409);
+  const other = await logIn(env, "puding2");
+  assert.equal((await send(env, permanent, { method: "DELETE", cookie: other, body: { revision: onHistory.revision } })).status, 404);
+  const purged = await send(env, permanent, { method: "DELETE", cookie, body: { revision: onHistory.revision } });
+  assert.equal(purged.status, 200);
+  assert.deepEqual((await purged.json()).records.map(record => record.id), [returning.id]);
+  assert.equal((await send(env, path + "/restore", { method: "POST", cookie, body: { revision: onHistory.revision } })).status, 404);
+  assert.deepEqual((await (await send(env, "/records", { cookie })).json()).records.map(record => record.id), [returning.id]);
 });
 
 test("all-district overview exposes active counts and details without granting write access", async () => {

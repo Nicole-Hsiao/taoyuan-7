@@ -127,7 +127,7 @@
     </form>
   </dialog>
 
-  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
     <form id="confirm-form">
       <div class="dialog-head">
         <h2 id="confirm-title"></h2>
@@ -135,6 +135,10 @@
       </div>
       <div class="form-body">
         <p id="confirm-description"></p>
+        <div id="removal-reason-field" hidden>
+          <label for="removal-reason">移除說明 <span class="hint">選填</span></label>
+          <textarea id="removal-reason" name="removalReason" rows="3"></textarea>
+        </div>
         <p id="confirm-notice" class="notice" role="status" hidden></p>
       </div>
       <div class="dialog-actions">
