@@ -337,8 +337,10 @@ function recordTable(rows, category, readOnly = false) {
     const ordered = [...rows].sort((a, b) => {
       const first = recordSortValue(a, column);
       const second = recordSortValue(b, column);
-      if (!first || !second) return Number(!first) - Number(!second);
-      return textOrder.compare(first, second) * direction;
+      const byColumn = first && second
+        ? textOrder.compare(first, second) * direction
+        : Number(!first) - Number(!second);
+      return byColumn || (!history && column === "date" ? textOrder.compare(b.name, a.name) : 0);
     });
     const fragment = document.createDocumentFragment();
     for (const [index, record] of ordered.entries()) {
@@ -354,7 +356,8 @@ function recordTable(rows, category, readOnly = false) {
   }
   for (const [column, title] of columns) {
     headRow.append(sortHeading(column, title, () => {
-      const direction = sort.column === column ? -sort.direction : 1;
+      const defaultDirection = column === "date" || column === "name" ? -1 : 1;
+      const direction = sort.column === column ? -sort.direction : defaultDirection;
       sort = { column, direction };
       if (!readOnly) rosterSorts.set(category, sort);
       renderBody();
