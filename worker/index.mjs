@@ -82,24 +82,34 @@ async function limitPasswordAttempts(request, env) {
 }
 
 function overviewAuth(env) {
-  const auth = JSON.parse(env.OVERVIEW_AUTH || "null");
-  return auth?.version && auth.salt && auth.verifier ? auth : null;
+  try {
+    const auth = JSON.parse(env.OVERVIEW_AUTH || "null");
+    if (typeof auth?.version !== "string" || !auth.version ||
+        typeof auth.salt !== "string" || !/^[\w-]{22}$/.test(auth.salt) ||
+        typeof auth.verifier !== "string" || !/^[\w-]{43}$/.test(auth.verifier)) return null;
+    return auth;
+  } catch {
+    return null;
+  }
 }
 
 async function login(request, env) {
   await limitPasswordAttempts(request, env);
   const { district, password } = await readBody(request);
-  const readOnly = district === overviewLogin;
-  if ((!readOnly && (typeof district !== "string" || !Object.hasOwn(districts, district))) || !credentials(password)) {
-    throw new RequestError(400, "請選擇登入範圍並輸入密碼。");
+  if (!credentials(password)) throw new RequestError(400, "請輸入密碼。");
+
+  const auth = overviewAuth(env);
+  if (auth && await passwordMatches(password, auth, env.PASSWORD_PEPPER)) {
+    return loginResponse(request, env, overviewLogin, { auth, records: [] });
   }
 
   const wrongPassword = new RequestError(401, "密碼有誤，請再試一次。");
-  if (readOnly) {
-    const auth = overviewAuth(env);
+  if (district === overviewLogin) {
     if (!auth) throw new RequestError(503, "全區密碼尚未設定。");
-    if (!await passwordMatches(password, auth, env.PASSWORD_PEPPER)) throw wrongPassword;
-    return loginResponse(request, env, district, { auth, records: [] });
+    throw wrongPassword;
+  }
+  if (typeof district !== "string" || !Object.hasOwn(districts, district)) {
+    throw new RequestError(400, "請選擇登入區域。");
   }
 
   const current = await load(env, district);

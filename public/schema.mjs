@@ -4,6 +4,7 @@ export const districts = Object.freeze({
   zhenzhong: "鎮中區",
   yuanshulin: "員樹林區",
   fuxing: "復興區",
+  youth: "青少年區",
 });
 
 export const overviewLogin = "overview";

@@ -1,6 +1,6 @@
 # 桃園市七會所
 
-管理埔頂一區、埔頂二區、鎮中區、員樹林區、復興區的新人、久未聚會與福音朋友名單。 [正式網站](https://taoyuan-7.church-district-roster.workers.dev/)
+管理埔頂一區、埔頂二區、鎮中區、員樹林區、復興區、青少年區的新人、久未聚會與福音朋友名單。 [正式網站](https://taoyuan-7.church-district-roster.workers.dev/)
 
 ## 功能
 
@@ -24,7 +24,7 @@
 
 ### 全區唯讀
 
-登入時選「全區（唯讀）」並輸入專屬的全區密碼，可直接查看五區的有效名單。使用區域密碼登入的人，也可從本區切換到「全區」。點「區別」「新人」「久未聚會」「福音朋友」欄名可排序，點各類筆數可查看唯讀明細。
+輸入全區唯讀密碼會直接進入全區，適用於登入頁的任何區別。使用區域密碼登入的人，也可從本區切換到「全區」。點「區別」「新人」「久未聚會」「福音朋友」欄名可排序，點各類筆數可查看六區有效名單的唯讀明細。
 
 ### 變更區域密碼
 
@@ -64,7 +64,7 @@ npm start
    npx wrangler deploy --secrets-file .worker-secrets.json
    ```
 
-   初始密碼預設採五組隨機值。若要以同一組密碼初始化五區，可使用 `npm run setup:secrets -- --shared-password-stdin` 並透過標準輸入提供密碼。指令會輸出初始密碼，並將雜湊與服務密鑰寫入本機忽略檔 `.worker-secrets.json`。各區第一次登入後即可自行變更。之後更新程式使用 `npx wrangler deploy` 沿用既有密鑰。 [Cloudflare Secrets 部署文件](https://developers.cloudflare.com/workers/configuration/secrets/)
+   初始密碼預設為每區各一組隨機值。若要以同一組密碼初始化各區，可使用 `npm run setup:secrets -- --shared-password-stdin` 並透過標準輸入提供密碼。指令會輸出初始密碼，並將雜湊與服務密鑰寫入本機忽略檔 `.worker-secrets.json`。各區第一次登入後即可自行變更。之後更新程式使用 `npx wrangler deploy` 沿用既有密鑰。 [Cloudflare Secrets 部署文件](https://developers.cloudflare.com/workers/configuration/secrets/)
 
 2. 將本專案的程式放在專用 GitHub 儲存庫的根目錄。需包含 `.github`、`pages`、`public`、`scripts`、`worker`、`.gitignore`、`package.json`、`wrangler.toml` 和本說明。私人筆記、登入密碼與服務密鑰請留在本機。
 

@@ -152,8 +152,7 @@ function selectDistrict() {
   const district = $("login-form").elements.district.value;
   const readOnly = district === overviewLogin;
   $("login-district").textContent = loginChoices[district];
-  $("login-password-label").textContent = readOnly ? "全區密碼" : "區域密碼";
-  $("login-action").textContent = readOnly ? "登入全區" : "登入區域";
+  $("login-password-label").textContent = readOnly ? "全區密碼" : "登入密碼";
   $("login-password").value = "";
   notice("login-notice");
 }

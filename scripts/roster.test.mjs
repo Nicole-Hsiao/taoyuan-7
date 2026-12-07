@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import worker from "../worker/index.mjs";
-import { overviewLogin } from "../public/schema.mjs";
+import { districts, overviewLogin } from "../public/schema.mjs";
 import { demoOverviewPassword, demoPasswords, localBindings } from "./local.mjs";
 
 const origin = "https://roster.example";
@@ -14,9 +14,9 @@ function send(env, path, { method = "GET", cookie = "", body, from = origin, ip 
   }), env);
 }
 
-async function logIn(env, district, password = demoPasswords[district]) {
+async function logIn(env, district, password = demoPasswords[district], ip) {
   const response = await send(env, "/login", {
-    method: "POST", body: { district, password },
+    method: "POST", body: { district, password }, ip,
   });
   assert.equal(response.status, 200);
   const header = response.headers.get("Set-Cookie");
@@ -67,7 +67,7 @@ test("district credentials, secure session, and password rotation preserve distr
   assert.deepEqual(Object.keys(data).sort(), ["district", "records"]);
 });
 
-test("overview-only credentials can view all districts and cannot use any management action", async () => {
+test("the overview password opens read-only mode from every district selection", async () => {
   const env = await localBindings();
   const owner = await logIn(env, "puding1");
   const active = { id: crypto.randomUUID(), category: "newcomer", name: "有效名單" };
@@ -85,16 +85,21 @@ test("overview-only credentials can view all districts and cannot use any manage
   assert.equal((await send(env, "/login", {
     method: "POST", body: { district: overviewLogin, password: demoPasswords.puding1 },
   })).status, 401);
-  assert.equal((await send(env, "/login", {
-    method: "POST", body: { district: "puding1", password: demoOverviewPassword },
-  })).status, 401);
-  const viewer = await logIn(env, overviewLogin, demoOverviewPassword);
-  assert.deepEqual(await (await send(env, "/records?district=puding1", { cookie: viewer })).json(),
-    { district: overviewLogin, records: [] });
+  const viewerSessions = await Promise.all(
+    [...Object.keys(districts), overviewLogin, undefined].map(district =>
+      logIn(env, district, demoOverviewPassword, "192.0.2.2"),
+    ),
+  );
+  for (const cookie of viewerSessions) {
+    assert.deepEqual(await (await send(env, "/records?district=puding1", { cookie })).json(),
+      { district: overviewLogin, records: [] });
+  }
+  const [viewer] = viewerSessions;
   const overview = await send(env, "/overview", { cookie: viewer });
   assert.equal(overview.status, 200);
   const summary = (await overview.json()).districts;
-  assert.equal(summary.length, 5);
+  assert.equal(summary.length, 6);
+  assert.ok(summary.some(({ district }) => district === "youth"));
   assert.equal(summary.find(({ district }) => district === "puding1").counts.newcomer, 1);
   const details = await send(env, "/overview/puding1/newcomer", { cookie: viewer });
   assert.deepEqual((await details.json()).records.map(({ name }) => name), [active.name]);
@@ -112,6 +117,12 @@ test("overview-only credentials can view all districts and cannot use any manage
   env.OVERVIEW_AUTH = JSON.stringify({ ...auth, version: crypto.randomUUID() });
   assert.equal((await send(env, "/overview", { cookie: viewer })).status, 401);
   assert.equal((await send(env, "/records", { cookie: owner })).status, 200);
+
+  env.OVERVIEW_AUTH = "{";
+  await logIn(env, "puding1");
+  assert.equal((await send(env, "/login", {
+    method: "POST", body: { district: overviewLogin, password: demoOverviewPassword },
+  })).status, 503);
 });
 
 test("concurrent updates, stale edits, and the full History lifecycle", async () => {
@@ -181,9 +192,9 @@ test("concurrent updates, stale edits, and the full History lifecycle", async ()
 
 test("all-district overview exposes active counts and details without granting write access", async () => {
   const env = await localBindings();
-  const owner = await logIn(env, "zhenzhong");
+  const owner = await logIn(env, "youth");
   const viewer = await logIn(env, "puding1");
-  const detailPath = "/overview/zhenzhong/friend";
+  const detailPath = "/overview/youth/friend";
   assert.equal((await send(env, "/overview")).status, 401);
   assert.equal((await send(env, detailPath)).status, 401);
 
@@ -211,9 +222,10 @@ test("all-district overview exposes active counts and details without granting w
   assert.deepEqual((await summary.json()).districts, [
     { district: "puding1", counts: { newcomer: 0, returning: 0, friend: 0 } },
     { district: "puding2", counts: { newcomer: 0, returning: 0, friend: 0 } },
-    { district: "zhenzhong", counts: { newcomer: 1, returning: 1, friend: 1 } },
+    { district: "zhenzhong", counts: { newcomer: 0, returning: 0, friend: 0 } },
     { district: "yuanshulin", counts: { newcomer: 0, returning: 0, friend: 0 } },
     { district: "fuxing", counts: { newcomer: 0, returning: 0, friend: 0 } },
+    { district: "youth", counts: { newcomer: 1, returning: 1, friend: 1 } },
   ]);
   const detail = await send(env, detailPath, { cookie: viewer });
   assert.equal(detail.status, 200);
@@ -221,9 +233,9 @@ test("all-district overview exposes active counts and details without granting w
   const { id, category, ...visible } = active;
   assert.deepEqual(await detail.json(), { records: [visible] });
   assert.deepEqual(await (await send(env, "/overview/fuxing/newcomer", { cookie: viewer })).json(), { records: [] });
-  assert.equal((await send(env, "/overview/zhenzhong/history", { cookie: viewer })).status, 404);
+  assert.equal((await send(env, "/overview/youth/history", { cookie: viewer })).status, 404);
   assert.equal((await send(env, detailPath, { method: "POST", cookie: viewer, body: active })).status, 404);
-  assert.equal((await send(env, "/records/" + id + "?district=zhenzhong", {
+  assert.equal((await send(env, "/records/" + id + "?district=youth", {
     method: "PUT", cookie: viewer, body: { ...active, revision: records.find(record => record.id === id).revision },
   })).status, 404);
 });
