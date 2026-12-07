@@ -195,6 +195,14 @@ tr:last-child td { border-bottom: 0; }
 .count-button { color: var(--accent-dark); background: var(--accent-wash); min-width: 42px; }
 .count-button:hover { background: var(--accent-hover); }
 .record-table tbody tr:hover { background: #f6f9f3; }
+.record-table .record-number {
+  min-width: 0;
+  width: 1%;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .person { font-weight: 700; }
 .notes-cell { max-width: 250px; white-space: pre-wrap; }
 .row-controls { display: flex; align-items: start; flex-wrap: wrap; gap: 4px; }
@@ -215,6 +223,7 @@ dialog {
 dialog::backdrop { background: #283a2e73; }
 .overview-dialog { width: min(900px, calc(100% - 26px)); }
 .overview-dialog > .notice { margin: 14px 20px; }
+.overview-dialog .record-table .sort-button { min-height: 44px; }
 .dialog-head, .dialog-actions { display: flex; align-items: center; justify-content: space-between; padding: 13px 21px; border-bottom: 1px solid var(--border); }
 .dialog-head h2 { font-size: 1.2rem; }
 .dialog-actions { justify-content: end; gap: 8px; border: 0; border-top: 1px solid var(--border); }
@@ -269,15 +278,15 @@ textarea { resize: vertical; }
   .tab { padding: 6px 6px 5px; min-height: 38px; font-size: .86rem; }
   .table-scroll { overflow: visible; }
   .record-table, .record-table tbody, .record-table tr { display: block; }
-  .record-table:not(.record-table-sortable) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .record-table-sortable thead { display: block; border-bottom: 1px solid var(--border); background: var(--surface-shade); }
-  .record-table-sortable thead tr { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 8px; }
-  .record-table-sortable thead th { padding: 0; border: 0; }
-  .record-table-sortable thead .actions-heading { display: none; }
-  .record-table-sortable .sort-button { min-height: 34px; }
+  .record-table thead { display: block; border-bottom: 1px solid var(--border); background: var(--surface-shade); }
+  .record-table thead tr { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 8px; }
+  .record-table thead th { padding: 0; border: 0; }
+  .record-table thead :is(.actions-heading, .record-number) { display: none; }
+  .record-table .sort-button { min-height: 34px; }
   .record-table tbody tr { padding: 8px 12px; border-bottom: 1px solid var(--border); }
   .record-table tbody tr:last-child { border-bottom: 0; }
   .record-table td, .record-table td:first-child, .record-table td:last-child { display: grid; grid-template-columns: minmax(5.1rem, 27%) minmax(0, 1fr); gap: 8px; border: 0; padding: 4px 0; max-width: none; }
+  .record-table td.record-number { width: auto; text-align: left; }
   .record-table td::before { content: attr(data-label); color: var(--muted); font-weight: 550; font-size: .84rem; }
   .overview-table th, .overview-table td { padding-inline: 2px; font-size: .86rem; }
   .overview-table .sort-button { flex-direction: column; gap: 1px; padding: 3px 2px; }

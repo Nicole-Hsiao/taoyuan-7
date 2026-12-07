@@ -263,8 +263,9 @@ function recordColumns(category) {
   return columns;
 }
 
-function renderRow(record, columns, history, readOnly) {
+function renderRow(record, columns, history, readOnly, rowNumber) {
   const row = node("tr");
+  if (readOnly) detailCell(row, "序號", rowNumber, "record-number");
   for (const [column, label] of columns) {
     let value = record[column];
     if (column === "category") value = categories[value];
@@ -324,42 +325,40 @@ function recordTable(rows, category, readOnly = false) {
   const history = category === "history";
   const columns = recordColumns(category);
   const table = node("table", undefined, "record-table");
-  table.classList.toggle("record-table-sortable", !readOnly);
   table.setAttribute("aria-label", tabs[category] + "名單");
   const headRow = table.createTHead().insertRow();
   const body = table.createTBody();
-  let sort = rosterSorts.get(category) ?? { column: history ? "deletedAt" : "date", direction: -1 };
+  const defaultSort = { column: history ? "deletedAt" : "date", direction: -1 };
+  let sort = readOnly ? defaultSort : rosterSorts.get(category) ?? defaultSort;
 
   function renderBody() {
-    let ordered = rows;
-    if (!readOnly) {
-      const { column, direction } = sort;
-      markSort(headRow, sort);
-      ordered = [...rows].sort((a, b) => {
-        const first = recordSortValue(a, column);
-        const second = recordSortValue(b, column);
-        if (!first || !second) return Number(!first) - Number(!second);
-        return textOrder.compare(first, second) * direction;
-      });
-    }
+    const { column, direction } = sort;
+    markSort(headRow, sort);
+    const ordered = [...rows].sort((a, b) => {
+      const first = recordSortValue(a, column);
+      const second = recordSortValue(b, column);
+      if (!first || !second) return Number(!first) - Number(!second);
+      return textOrder.compare(first, second) * direction;
+    });
     const fragment = document.createDocumentFragment();
-    for (const record of ordered) fragment.append(renderRow(record, columns, history, readOnly));
+    for (const [index, record] of ordered.entries()) {
+      fragment.append(renderRow(record, columns, history, readOnly, index + 1));
+    }
     body.replaceChildren(fragment);
   }
 
+  if (readOnly) {
+    const numberHeading = node("th", "序號", "record-number");
+    numberHeading.scope = "col";
+    headRow.append(numberHeading);
+  }
   for (const [column, title] of columns) {
-    if (readOnly) {
-      const heading = node("th", title);
-      heading.scope = "col";
-      headRow.append(heading);
-    } else {
-      headRow.append(sortHeading(column, title, () => {
-        const direction = sort.column === column ? -sort.direction : 1;
-        sort = { column, direction };
-        rosterSorts.set(category, sort);
-        renderBody();
-      }));
-    }
+    headRow.append(sortHeading(column, title, () => {
+      const direction = sort.column === column ? -sort.direction : 1;
+      sort = { column, direction };
+      if (!readOnly) rosterSorts.set(category, sort);
+      renderBody();
+    }));
   }
   if (!readOnly) {
     const actions = node("th", "操作", "actions-heading");
@@ -464,7 +463,6 @@ async function openOverviewDetails(district, category) {
   try {
     const { records } = await api(`/overview/${district}/${category}`);
     if (detailRequest !== request || !dialog.open) return;
-    records.sort((a, b) => b.date.localeCompare(a.date));
     if (records.length) {
       $("overview-detail").replaceChildren(recordTable(records, category, true));
       notice("overview-detail-notice");
